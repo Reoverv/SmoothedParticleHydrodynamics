@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "SDL3/SDL_render.h"
-#include "../build/src/Util/HandmadeMath.h"
+#include "../src/Util/HandmadeMath.h"
 #include "Util/particleNeighbor.h"
 
 
@@ -17,18 +17,19 @@ struct Velocity {
     float y;
 };
 
-class Ball {
+class particle {
 public:
-    float SMOOTHINGRADIUS = 100.0;
+    float LOOKUP_RADIUS = 70;
+    float STIFFNESS = 20;
+    static float timestep;
 
-
-    Ball(const HMM_Vec2 &center, float radius, float dampening, SDL_Color color)
+    particle(const HMM_Vec2 &center, float radius, float dampening, SDL_Color color)
         : origin(center),
           radius(radius),
           dampening(dampening), color(color){
     }
 
-    Ball(const HMM_Vec2 &origin, float radius, float dampening, const std::vector<particleNeighbor> &nearby_balls,
+    particle(const HMM_Vec2 &origin, float radius, float dampening, const std::vector<particleNeighbor> &nearby_balls,
         const SDL_Color &color)
         : origin(origin),
           radius(radius),
@@ -43,11 +44,17 @@ public:
 
     SDL_FPoint *closestPoint(float lx1, float ly1, float lx2, float ly2, float x0, float y0);
 
-    bool checkcirclecollide(Ball &ball2);
+    float stdKernel(float distanceSquared);
 
-    void CollisionRespone(Ball &ball2);
+    std::vector<particleNeighbor> getAllNearby(particle &ball2);
 
-    void getAllNearby(Ball &ball2);
+    float calculateCrowdness();
+
+    HMM_Vec2 calculateForce();
+
+
+
+    std::vector<particleNeighbor> getAllNearby(HMM_Vec2 point, particle &ball2);
 
 
     bool dead = false;
@@ -57,9 +64,10 @@ public:
 
     HMM_Vec2 origin{};
     float radius{};
-    Velocity velocity{0, .0};
+    HMM_Vec2 velocity{0, .0};
     float dampening{};
     float mass = 1;
+    double pressure = 0;
 
 
 
@@ -68,7 +76,7 @@ public:
 
     SDL_Color color{255, 0, 0, 255};
 
-    ~Ball() = default;
+    ~particle() = default;
 };
 
 

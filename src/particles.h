@@ -6,16 +6,16 @@
 #define BOUNCINGBALLS_OBJECTS_H
 #include <vector>
 
-#include "Ball.h"
+#include "particle.h"
 
 
-class Objects {
+class particles {
 public:
-    Objects() = default;
+    particles() = default;
 
-    std::vector<Ball> balls{};
+    std::vector<particle> balls{};
 
-    void add(const Ball &ball);
+    void add(const particle &ball);
 
     void queueFree();
 

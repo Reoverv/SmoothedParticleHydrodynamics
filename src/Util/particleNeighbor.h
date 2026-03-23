@@ -5,13 +5,11 @@
 #ifndef BOUNCINGBALLS_PARTICLENEIGHBOR_H
 #define BOUNCINGBALLS_PARTICLENEIGHBOR_H
 
-#include "../Ball.h"
-
-class Ball;
+class particle;
 
 struct particleNeighbor {
     float distance;
-    Ball *ball;
+    particle *ball;
 
     bool operator<(const particleNeighbor &a) const {
         return distance < a.distance;

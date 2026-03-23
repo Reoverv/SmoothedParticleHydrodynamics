@@ -5,17 +5,20 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
-#include "src/Ball.h"
-#include "src/Objects.h"
+#include "src/particle.h"
+#include "src/particles.h"
 #include "src/Util/AppContext.h"
+#include "src/Util/Mouse.h"
 
+
+#define TARGET_FPS 120
+#define FRAME_TIME_NS (1000000000 / TARGET_FPS)
 
 constexpr int WIDTH = 1920;
 constexpr int HEIGHT = 1080;
-constexpr int FPS = 60;
 
 
-Objects objects;
+particles particles;
 bool check = false;
 
 /* This function runs once at startup. */
@@ -28,9 +31,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
         SDL_Log("Couldn't create window and renderer: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     } else {
-        if (SDL_SetRenderVSync(renderer, 1) == false) {
-            SDL_Log("Could not enable vsync SDL error: %s\n", SDL_GetError());
-        }
+        // if (SDL_SetRenderVSync(renderer, 1) == false) {
+        //     SDL_Log("Could not enable vsync SDL error: %s\n", SDL_GetError());
+        // }
     }
 
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -45,8 +48,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
     float x = WIDTH / 2.0;
     float y = HEIGHT / 2.0;
 
-    Ball ball({x, y}, 10, 1, {0, 255, 0, 255});
-    objects.add(ball);
+    particle ball({x, y}, 10, 1, {0, 255, 0, 255});
+    particles.add(ball);
 
 
     std::random_device rd;
@@ -54,12 +57,14 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
     std::uniform_int_distribution<> randomX(0, WIDTH);
     std::uniform_int_distribution<> randomY(0, HEIGHT);
 
-    for (int i = 0; i < 1000; ++i) {
-        float x = randomX(gen);
-        float y = randomY(gen);
-        HMM_Vec2 point = {x, y};
-        Ball ball(point, 10, .9, {255, 0, 0, 255});
-        objects.add(ball);
+    for (int i = 0; i < 100; ++i) {
+        for (int j = 0; j < 10; ++j) {
+            float x = randomX(gen);
+            float y = randomY(gen);
+            HMM_Vec2 point = {x, y};
+            particle ball(point, 10, .9, {255, 0, 0, 255});
+            particles.add(ball);
+        }
     }
 
 
@@ -68,15 +73,30 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 
 /* This function runs when a new event (mouse input, keypresses, etc) occurs. */
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
+    AppContext *state = (AppContext *) appstate;
     if (event->type == SDL_EVENT_QUIT) {
         return SDL_APP_SUCCESS; /* end the program, reporting success to the OS. */
     }
 
-    if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-        if (event->button.button == SDLK_LEFT) {
+    if (event->type == SDL_EVENT_KEY_DOWN) {
+        if (event->key.key == SDLK_SPACE) {
+            check = true;
+        }
+    }
+
+    if (event->type == SDL_EVENT_MOUSE_MOTION) {
+        float x, y;
+        SDL_GetMouseState(&x, &y);
+        Mouse::nearbyBalls.clear();
+        for (auto &ball: particles.balls) {
+            Mouse::getAllNearby({x, y}, ball);
         }
 
-        check = true;
+        for (auto &balls: Mouse::nearbyBalls) {
+            balls.ball->velocity += {0, -.2};
+        }
+        // particle particle(HMM_Vec2{x, y}, 10, .9, {255, 0, 0, 255});
+        // objects.add(particle);
     }
 
     if (event->type == SDL_EVENT_WINDOW_RESIZED) {
@@ -88,11 +108,18 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
 
 /* This function runs once per frame, and is the heart of the program. */
 SDL_AppResult SDL_AppIterate(void *appstate) {
+    static Uint64 last = SDL_GetTicksNS();
+    Uint64 now = SDL_GetTicksNS();
+    double dt = (now - last) / 1e9; // seconds
+    last = now;
+    particle::timestep = dt;
+
     AppContext *state = (AppContext *) appstate;
     int w = 0, h = 0;
     const float scale = 4.0;
 
-
+    float x, y;
+    SDL_GetMouseState(&x, &y);
     /* Center the message and scale it up */
     SDL_GetRenderOutputSize(state->renderer, &w, &h);
     //SDL_SetRenderScale(AppContext::GetR(), scale, scale);
@@ -100,32 +127,48 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 
     SDL_SetRenderDrawColor(state->renderer, 0, 0, 0, 0);
     SDL_RenderClear(state->renderer);
-    for (auto &ball: objects.balls) {
+    for (auto &ball: particles.balls) {
         SDL_SetRenderDrawColor(state->renderer, ball.color.r, ball.color.g, ball.color.b, ball.color.a);
         ball.drawCircle(state->renderer);
 
-        SDL_SetRenderDrawColor(state->renderer, 0,255,0, 20);
-        Ball radius(ball.origin, ball.SMOOTHINGRADIUS, .9, {0, 255, 0, 20});
-        radius.drawCircle(state->renderer);
-    }
-
-    if (check) {
-        for (auto &ball: objects.balls) {
-            ball.nearbyBalls.clear();
-            for (auto &ball1: objects.balls) {
-                ball.getAllNearby(ball1);
-           //     std::sort(ball.nearbyBalls.begin(), ball.nearbyBalls.end());
-                uint8_t color = 20 * ball.nearbyBalls.size();
-                ball.color = {color, 10, 10, 255};
-            }
+        // SDL_SetRenderDrawColor(state->renderer, 0, 255, 0, 20);
+        // particle radius(ball.origin, ball.LOOKUP_RADIUS, .9, {0, 255, 0, 20});
+        // radius.drawCircle(state->renderer);
+        ball.nearbyBalls.clear();
+        for (auto &ball1: particles.balls) {
+            ball.getAllNearby(ball1);
         }
-        check = false;
+
+
+        ball.calculateCrowdness();
+
+        // ball.color = {255, 0, 0, color};
+        //SDL_SetRenderDrawColor(state->renderer, 255, 255, 255, 255);
+        // std::string str = std::format("{} - {}", color, crowd);
+
+        //  SDL_RenderDebugText(state->renderer, ball.origin.X - str.length(), ball.origin.Y + 10, str.c_str());
     }
 
+    for (auto &particle: particles.balls) {
+        auto push = particle.calculateForce();
+
+        // HMM_Vec2 point_end = {particle.origin.X + push.X, particle.origin.Y + push.Y};
+        // SDL_SetRenderDrawColor(state->renderer, 255, 255, 255, 255);
+        // SDL_RenderLine(state->renderer, particle.origin.X, particle.origin.Y, point_end.X, point_end.Y);
+
+        particle.moveAndSlide({0, 0, WIDTH, HEIGHT});
+    }
 
     SDL_RenderPresent(state->renderer);
 
-    objects.queueFree();
+    // objects.queueFree();
+
+    Uint64 frame_end = SDL_GetTicksNS();
+    Uint64 frame_time = frame_end - now;
+
+    if (frame_time < FRAME_TIME_NS) {
+        SDL_DelayNS(FRAME_TIME_NS - frame_time);
+    }
 
     return SDL_APP_CONTINUE;
 }
